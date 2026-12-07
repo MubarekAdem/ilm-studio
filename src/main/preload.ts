@@ -86,7 +86,7 @@ const api = {
   // ── PDF Comments ────────────────────────────────────────────────────────
   getPdfComments: (pdfPath?: string, lectureId?: string): Promise<PdfComment[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_GET_PDF_COMMENTS, pdfPath, lectureId),
-  createPdfComment: (data: Omit<PdfComment, 'id' | 'createdAt' | 'updatedAt'>): Promise<PdfComment> =>
+  createPdfComment: (data: Omit<PdfComment, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Promise<PdfComment> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_CREATE_PDF_COMMENT, data),
   updatePdfComment: (id: string, data: Partial<PdfComment>): Promise<PdfComment | undefined> =>
     ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_PDF_COMMENT, id, data),

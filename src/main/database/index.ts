@@ -366,8 +366,8 @@ export function getPdfComments(pdfPath?: string, lectureId?: string): PdfComment
   return db.prepare('SELECT * FROM pdf_comments ORDER BY page ASC, createdAt ASC').all() as PdfComment[];
 }
 
-export function createPdfComment(data: Omit<PdfComment, 'id' | 'createdAt' | 'updatedAt'>): PdfComment {
-  const id = uuid();
+export function createPdfComment(data: Omit<PdfComment, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): PdfComment {
+  const id = data.id || uuid();
   const ts = now();
   db.prepare(`
     INSERT INTO pdf_comments (id, pdfPath, lectureId, page, xPct, yPct, content, color, fontStyle, drawingData, createdAt, updatedAt)
@@ -386,7 +386,7 @@ export function createPdfComment(data: Omit<PdfComment, 'id' | 'createdAt' | 'up
     ts,
     ts
   );
-  return { id, ...data, createdAt: ts, updatedAt: ts };
+  return { ...data, id, createdAt: ts, updatedAt: ts };
 }
 
 export function updatePdfComment(id: string, data: Partial<PdfComment>): PdfComment | undefined {

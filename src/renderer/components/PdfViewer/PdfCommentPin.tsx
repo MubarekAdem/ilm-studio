@@ -116,6 +116,11 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localContentRef = useRef<string>(comment.content);
+  const lastSavedContentRef = useRef<string>(comment.content);
+  const lastDrawingDataRef = useRef<string | null | undefined>(comment.drawingData);
+  const loadedCanvasTabRef = useRef<boolean>(false);
 
   const isDark = useColorModeValue(false, true);
   const cMeta = COLOR_MAP[comment.color] || COLOR_MAP.amber;
@@ -127,26 +132,97 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
     }
   }, [isSelected]);
 
-  // Sync content if updated externally
+  // Auto-focus the Textarea whenever the note card expands onto Text Note tab
   useEffect(() => {
-    setLocalContent(comment.content);
-  }, [comment.content]);
+    if (isExpanded && activeTab === 0) {
+      const timer = setTimeout(() => {
+        const ta = textareaRef.current;
+        if (ta) {
+          ta.focus();
+          const len = ta.value.length;
+          ta.setSelectionRange(len, len);
+        }
+      }, 30);
+      return () => clearTimeout(timer);
+    }
+  }, [isExpanded, activeTab]);
 
-  // Redraw canvas if drawingData exists
+  // Sync content only when changed externally (never overwrite active user typing)
   useEffect(() => {
-    if (activeTab === 1 && canvasRef.current && comment.drawingData) {
-      const cvs = canvasRef.current;
-      const ctx = cvs.getContext('2d');
-      if (ctx) {
-        const img = new Image();
-        img.onload = () => {
-          ctx.clearRect(0, 0, cvs.width, cvs.height);
-          ctx.drawImage(img, 0, 0);
-        };
-        img.src = comment.drawingData;
+    if (comment.content !== lastSavedContentRef.current) {
+      lastSavedContentRef.current = comment.content;
+      if (document.activeElement !== textareaRef.current) {
+        localContentRef.current = comment.content;
+        setLocalContent(comment.content);
       }
     }
-  }, [activeTab, comment.drawingData]);
+  }, [comment.content]);
+
+  // Redraw canvas only when opening Ink Sketch tab or when drawingData changed externally
+  useEffect(() => {
+    if (!isExpanded || activeTab !== 1) {
+      loadedCanvasTabRef.current = false;
+      return;
+    }
+    const cvs = canvasRef.current;
+    if (!cvs) return;
+    if (loadedCanvasTabRef.current && comment.drawingData === lastDrawingDataRef.current) {
+      return;
+    }
+    loadedCanvasTabRef.current = true;
+    lastDrawingDataRef.current = comment.drawingData;
+
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return;
+
+    if (!comment.drawingData) {
+      ctx.clearRect(0, 0, cvs.width, cvs.height);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      ctx.clearRect(0, 0, cvs.width, cvs.height);
+      ctx.drawImage(img, 0, 0);
+    };
+    img.src = comment.drawingData;
+  }, [isExpanded, activeTab, comment.drawingData]);
+
+  // Flush pending text save immediately
+  const flushTextSave = (textToSave?: string) => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const value = textToSave !== undefined ? textToSave : localContentRef.current;
+    if (value !== lastSavedContentRef.current) {
+      lastSavedContentRef.current = value;
+      onUpdate(comment.id, { content: value });
+    }
+  };
+
+  // Flush unsaved text on unmount
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
+      if (localContentRef.current !== lastSavedContentRef.current) {
+        lastSavedContentRef.current = localContentRef.current;
+        onUpdate(comment.id, { content: localContentRef.current });
+      }
+    };
+  }, [comment.id, onUpdate]);
+
+  const handleTextChange = (val: string) => {
+    localContentRef.current = val;
+    setLocalContent(val);
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = setTimeout(() => {
+      flushTextSave(val);
+    }, 350);
+  };
 
   // Handle freehand drawing events
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
@@ -192,6 +268,7 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
     const cvs = canvasRef.current;
     if (cvs) {
       const dataUrl = cvs.toDataURL('image/png');
+      lastDrawingDataRef.current = dataUrl;
       onUpdate(comment.id, { drawingData: dataUrl });
     }
   };
@@ -203,14 +280,18 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
     const ctx = cvs.getContext('2d');
     if (ctx) {
       ctx.clearRect(0, 0, cvs.width, cvs.height);
+      lastDrawingDataRef.current = null;
       onUpdate(comment.id, { drawingData: null });
     }
   };
 
   const handleBlurText = () => {
-    if (localContent !== comment.content) {
-      onUpdate(comment.id, { content: localContent });
-    }
+    flushTextSave();
+  };
+
+  const collapseCard = () => {
+    flushTextSave();
+    setIsExpanded(false);
   };
 
   const handleToggleFont = (e: React.MouseEvent) => {
@@ -241,6 +322,8 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
         e.stopPropagation();
         onSelect();
       }}
+      onMouseDown={(e) => e.stopPropagation()}
+      onMouseUp={(e) => e.stopPropagation()}
     >
       {/* ── Collapsed / Root Pin ────────────────────────────────────── */}
       <Tooltip
@@ -275,7 +358,11 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
           _active={{ transform: 'scale(0.95)' }}
           onClick={(e: React.MouseEvent) => {
             e.stopPropagation();
-            setIsExpanded((v) => !v);
+            if (isExpanded) {
+              collapseCard();
+            } else {
+              setIsExpanded(true);
+            }
             onSelect();
           }}
         >
@@ -304,6 +391,9 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
           p={2.5}
           cursor="default"
           onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onMouseUp={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
           animation="popIn 0.15s cubic-bezier(0.16, 1, 0.3, 1)"
           sx={{
             '@keyframes popIn': {
@@ -359,7 +449,7 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
                   minW="20px"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setIsExpanded(false);
+                    collapseCard();
                   }}
                 />
               </Tooltip>
@@ -389,7 +479,10 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
             variant="soft-rounded"
             colorScheme="green"
             index={activeTab}
-            onChange={(idx) => setActiveTab(idx)}
+            onChange={(idx) => {
+              flushTextSave();
+              setActiveTab(idx);
+            }}
           >
             <TabList mb={1.5} gap={1}>
               <Tab fontSize="2xs" px={2} py={0.5}>
@@ -406,8 +499,12 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
                 <Textarea
                   ref={textareaRef}
                   value={localContent}
-                  onChange={(e) => setLocalContent(e.target.value)}
+                  dir="auto"
+                  onChange={(e) => handleTextChange(e.target.value)}
                   onBlur={handleBlurText}
+                  onClick={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
                   placeholder="Write textbook note, reflection, or explanation..."
                   size="sm"
                   rows={4}
@@ -503,8 +600,7 @@ export const PdfCommentPin: React.FC<PdfCommentPinProps> = ({
               leftIcon={<FiCheck size={11} />}
               onClick={(e) => {
                 e.stopPropagation();
-                handleBlurText();
-                setIsExpanded(false);
+                collapseCard();
               }}
             >
               Done

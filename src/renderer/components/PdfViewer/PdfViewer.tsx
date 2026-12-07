@@ -154,7 +154,9 @@ const PdfViewerComponent: React.FC<PdfViewerProps> = ({ pdfPath }) => {
   const handleAddComment = useCallback(
     async (page: number, xPct: number, yPct: number) => {
       if (!pdfPath) return;
-      const newCommentData: Omit<PdfComment, 'id' | 'createdAt' | 'updatedAt'> = {
+      const stableId = crypto.randomUUID();
+      const newCommentData: Omit<PdfComment, 'id' | 'createdAt' | 'updatedAt'> & { id: string } = {
+        id: stableId,
         pdfPath,
         lectureId: selectedLectureId || null,
         page,
@@ -166,10 +168,8 @@ const PdfViewerComponent: React.FC<PdfViewerProps> = ({ pdfPath }) => {
         drawingData: null,
       };
 
-      const tempId = crypto.randomUUID();
       const nowIso = new Date().toISOString();
       const optimisticComment: PdfComment = {
-        id: tempId,
         ...newCommentData,
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -182,12 +182,12 @@ const PdfViewerComponent: React.FC<PdfViewerProps> = ({ pdfPath }) => {
         } catch {}
         return updated;
       });
-      setActiveCommentId(tempId);
+      setActiveCommentId(stableId);
       setIsCommentMode(false);
 
       toast({
         title: `Note pinned to Page ${page}`,
-        description: 'Type your reflection or sketch directly on the note card.',
+        description: 'Start typing your note or switch to Ink Sketch to draw.',
         status: 'success',
         duration: 2500,
         isClosable: true,
@@ -196,8 +196,7 @@ const PdfViewerComponent: React.FC<PdfViewerProps> = ({ pdfPath }) => {
       try {
         const saved = await window.api.createPdfComment(newCommentData);
         if (saved) {
-          setComments((prev) => prev.map((c) => (c.id === tempId ? saved : c)));
-          setActiveCommentId(saved.id);
+          setComments((prev) => prev.map((c) => (c.id === stableId ? { ...c, createdAt: saved.createdAt, updatedAt: saved.updatedAt } : c)));
         }
       } catch (err) {
         console.error('Failed to save comment in DB:', err);

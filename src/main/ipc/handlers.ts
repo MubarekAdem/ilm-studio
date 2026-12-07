@@ -128,7 +128,7 @@ export function registerIpcHandlers(): void {
     return database.getPdfComments(pdfPath, lectureId);
   });
 
-  ipcMain.handle(IPC_CHANNELS.DB_CREATE_PDF_COMMENT, (_event, data: Omit<PdfComment, 'id' | 'createdAt' | 'updatedAt'>) => {
+  ipcMain.handle(IPC_CHANNELS.DB_CREATE_PDF_COMMENT, (_event, data: Omit<PdfComment, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
     return database.createPdfComment(data);
   });
 
