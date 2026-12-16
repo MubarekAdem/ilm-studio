@@ -34,7 +34,9 @@ import {
   FiMessageSquare,
 } from 'react-icons/fi';
 import * as pdfjsLib from 'pdfjs-dist';
-import 'pdfjs-dist/build/pdf.worker.entry';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.js?url';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 import { useAppStore } from '../../stores/appStore';
 import { PdfOutlineDrawer, OutlineItem } from './PdfOutlineDrawer';
 import { PdfSearchBar } from './PdfSearchBar';
