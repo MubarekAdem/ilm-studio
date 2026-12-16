@@ -1,0 +1,15 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "ilm-studio",
+  "outputfilename": "ilm-studio",
+  "frontend:dir": ".",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build:wails",
+  "frontend:dev:watcher": "npm run dev:wails",
+  "frontend:dev:serverUrl": "auto",
+  "wailsjsdir": "./src/renderer",
+  "author": {
+    "name": "Mubarek",
+    "email": "mubarekadem001@gmail.com"
+  }
+}

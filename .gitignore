@@ -2,5 +2,8 @@ node_modules/
 .webpack/
 out/
 dist/
+frontend/dist/
+build/bin/
+package.json.md5
 *.log
 .DS_Store
